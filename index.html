@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>水分・カフェイン摂取ログ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; }
+  .bg-hero { background: linear-gradient(135deg, #0ea5e9 0%, #06b6d4 50%, #f59e0b 100%); }
+</style>
+</head>
+<body class="bg-hero min-h-screen p-4 md:p-8">
+<div class="max-w-5xl mx-auto">
+  <header class="text-white mb-6">
+    <h1 class="text-3xl md:text-4xl font-bold drop-shadow">水分・カフェイン摂取ログ</h1>
+    <p class="text-sky-50 mt-1">毎日の水分とカフェインを記録して、健康な飲み物バランスを保ちましょう</p>
+  </header>
+
+  <section class="bg-white/95 backdrop-blur rounded-2xl shadow-2xl p-6 mb-6">
+    <h2 class="text-xl font-bold text-sky-900 mb-4">記録を追加</h2>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-1" for="drinkType">種別</label>
+        <select id="drinkType" aria-label="飲料種別" class="w-full px-3 py-2 rounded-lg border border-sky-200 focus:ring-2 focus:ring-sky-400">
+          <option value="water">水 (0mg/100ml)</option>
+          <option value="coffee">コーヒー (40mg/100ml)</option>
+          <option value="tea">紅茶 (20mg/100ml)</option>
+          <option value="greentea">緑茶 (20mg/100ml)</option>
+          <option value="energy">エナドリ (32mg/100ml)</option>
+          <option value="other">その他 (0mg/100ml)</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-1" for="volume">量 (ml)</label>
+        <input id="volume" type="number" min="1" value="200" aria-label="量 ミリリットル" class="w-full px-3 py-2 rounded-lg border border-sky-200 focus:ring-2 focus:ring-sky-400">
+      </div>
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-1" for="recordTime">時刻</label>
+        <input id="recordTime" type="datetime-local" aria-label="記録時刻" class="w-full px-3 py-2 rounded-lg border border-sky-200 focus:ring-2 focus:ring-sky-400">
+      </div>
+      <div class="flex items-end">
+        <button id="addBtn" aria-label="追加" class="w-full bg-gradient-to-r from-sky-500 to-cyan-500 text-white font-bold py-2 rounded-lg shadow hover:opacity-90 transition">追加</button>
+      </div>
+    </div>
+    <p id="caffeinePreview" class="mt-2 text-sm text-amber-700 font-medium" aria-live="polite"></p>
+  </section>
+
+  <section class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+    <div class="bg-gradient-to-br from-sky-400 to-cyan-500 rounded-2xl shadow-xl p-5 text-white">
+      <h3 class="text-sm font-semibold opacity-90">本日の水分</h3>
+      <p class="text-4xl font-extrabold mt-1"><span id="totalWater">0</span> <span class="text-lg font-medium">ml</span></p>
+      <div class="w-full bg-white/30 rounded-full h-3 mt-3 overflow-hidden">
+        <div id="waterBar" class="h-full bg-white rounded-full transition-all" style="width:0%"></div>
+      </div>
+      <p class="text-xs mt-1 opacity-90">目安 2000ml</p>
+    </div>
+    <div class="bg-gradient-to-br from-amber-400 to-orange-500 rounded-2xl shadow-xl p-5 text-white">
+      <h3 class="text-sm font-semibold opacity-90">本日のカフェイン</h3>
+      <p class="text-4xl font-extrabold mt-1"><span id="totalCaffeine">0</span> <span class="text-lg font-medium">mg</span></p>
+      <div class="w-full bg-white/30 rounded-full h-3 mt-3 overflow-hidden">
+        <div id="caffeineBar" class="h-full bg-white rounded-full transition-all" style="width:0%"></div>
+      </div>
+      <p class="text-xs mt-1 opacity-90">目安 400mg / 1日</p>
+    </div>
+  </section>
+
+  <section class="bg-white/95 backdrop-blur rounded-2xl shadow-xl p-6 mb-6">
+    <h2 class="text-xl font-bold text-sky-900 mb-3">カフェイン残量（24時間・半減期5時間）</h2>
+    <div class="relative h-40 bg-gradient-to-b from-amber-50 to-white rounded-lg border border-amber-100 p-2">
+      <svg id="chart" viewBox="0 0 480 140" class="w-full h-full" aria-label="カフェイン残量グラフ"></svg>
+    </div>
+    <p class="text-sm text-slate-500 mt-2">現在のカフェイン体内残量: <span id="currentResidual" class="font-bold text-amber-700">0</span> mg</p>
+  </section>
+
+  <section class="bg-white/95 backdrop-blur rounded-2xl shadow-xl p-6">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="text-xl font-bold text-sky-900">本日の記録</h2>
+      <button id="clearBtn" aria-label="本日の記録を全削除" class="text-sm text-red-600 hover:underline">全削除</button>
+    </div>
+    <ul id="logList" class="space-y-2" aria-label="記録一覧"></ul>
+    <p id="emptyMsg" class="text-slate-400 text-sm">まだ記録がありません。</p>
+  </section>
+</div>
+
+<script>
+const KEY = 'hydration-caffeine-log:entries';
+const CAFFEINE_PER_100ML = {
+  water: 0, coffee: 40, tea: 20, greentea: 20, energy: 32, other: 0
+};
+const LABEL = {
+  water:'水', coffee:'コーヒー', tea:'紅茶', greentea:'緑茶', energy:'エナドリ', other:'その他'
+};
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; }
+}
+function save(entries) {
+  localStorage.setItem(KEY, JSON.stringify(entries));
+}
+function todayKey() {
+  const d = new Date(); return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+}
+function isToday(iso) {
+  const d = new Date(iso);
+  const n = new Date();
+  return d.getFullYear()===n.getFullYear() && d.getMonth()===n.getMonth() && d.getDate()===n.getDate();
+}
+
+function initTime() {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  document.getElementById('recordTime').value = d.toISOString().slice(0,16);
+}
+
+function preview() {
+  const t = document.getElementById('drinkType').value;
+  const v = parseFloat(document.getElementById('volume').value) || 0;
+  const mg = (CAFFEINE_PER_100ML[t] * v / 100).toFixed(1);
+  document.getElementById('caffeinePreview').textContent = `→ カフェイン約 ${mg} mg を含む見込み`;
+}
+
+function render() {
+  const entries = load();
+  const today = entries.filter(e => isToday(e.time));
+  today.sort((a,b)=> new Date(b.time) - new Date(a.time));
+  const waterMl = today.reduce((s,e)=> s + e.volume, 0);
+  const caffeineMg = today.reduce((s,e)=> s + e.caffeine, 0);
+
+  document.getElementById('totalWater').textContent = waterMl;
+  document.getElementById('totalCaffeine').textContent = caffeineMg.toFixed(0);
+  document.getElementById('waterBar').style.width = Math.min(100, waterMl/2000*100) + '%';
+  document.getElementById('caffeineBar').style.width = Math.min(100, caffeineMg/400*100) + '%';
+
+  const list = document.getElementById('logList');
+  list.innerHTML = '';
+  document.getElementById('emptyMsg').style.display = today.length ? 'none' : 'block';
+  today.forEach(e => {
+    const li = document.createElement('li');
+    li.className = 'flex items-center justify-between bg-sky-50 border border-sky-100 rounded-lg px-3 py-2';
+    const t = new Date(e.time);
+    li.innerHTML = `<span class="text-sm text-slate-700"><span class="font-semibold text-sky-700">${LABEL[e.type]}</span> ${e.volume}ml <span class="text-amber-700">(${e.caffeine.toFixed(1)}mg)</span> <span class="text-slate-400 ml-2">${t.getHours().toString().padStart(2,'0')}:${t.getMinutes().toString().padStart(2,'0')}</span></span>`;
+    const del = document.createElement('button');
+    del.textContent = '削除';
+    del.setAttribute('aria-label', '記録を削除');
+    del.className = 'text-xs text-red-500 hover:underline';
+    del.onclick = () => {
+      const all = load().filter(x => x.id !== e.id);
+      save(all); render();
+    };
+    li.appendChild(del);
+    list.appendChild(li);
+  });
+
+  renderChart();
+}
+
+function renderChart() {
+  const svg = document.getElementById('chart');
+  const now = Date.now();
+  const HALF = 5 * 3600 * 1000;
+  const entries = load();
+  let max = 0;
+  const points = [];
+  for (let h = -24; h <= 0; h++) {
+    const t = now + h*3600*1000;
+    let mg = 0;
+    entries.forEach(e => {
+      const et = new Date(e.time).getTime();
+      if (et <= t) {
+        const dt = t - et;
+        mg += e.caffeine * Math.pow(0.5, dt / HALF);
+      }
+    });
+    points.push(mg);
+    if (mg > max) max = mg;
+  }
+  const scaleMax = Math.max(50, Math.ceil(max/50)*50);
+  document.getElementById('currentResidual').textContent = points[points.length-1].toFixed(1);
+
+  const w = 480, h = 140, padL = 28, padB = 18, padT = 8;
+  let path = '';
+  points.forEach((v, i) => {
+    const x = padL + (i/(points.length-1)) * (w - padL - 4);
+    const y = h - padB - (v/scaleMax) * (h - padB - padT);
+    path += (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1) + ' ';
+  });
+  const area = path + `L ${w-4},${h-padB} L ${padL},${h-padB} Z`;
+  svg.innerHTML = `
+    <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </linearGradient></defs>
+    <line x1="${padL}" y1="${h-padB}" x2="${w-4}" y2="${h-padB}" stroke="#cbd5e1" stroke-width="1"/>
+    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h-padB}" stroke="#cbd5e1" stroke-width="1"/>
+    <text x="4" y="${padT+10}" font-size="10" fill="#64748b">${scaleMax}mg</text>
+    <text x="4" y="${h-padB+4}" font-size="10" fill="#64748b">0</text>
+    <text x="${padL}" y="${h-2}" font-size="10" fill="#64748b">-24h</text>
+    <text x="${w-24}" y="${h-2}" font-size="10" fill="#64748b">現在</text>
+    <path d="${area}" fill="url(#g)"/>
+    <path d="${path}" fill="none" stroke="#d97706" stroke-width="2"/>
+  `;
+}
+
+document.getElementById('addBtn').addEventListener('click', () => {
+  const type = document.getElementById('drinkType').value;
+  const volume = parseFloat(document.getElementById('volume').value);
+  const time = document.getElementById('recordTime').value;
+  if (!volume || volume <= 0) { alert('量を入力してください'); return; }
+  if (!time) { alert('時刻を入力してください'); return; }
+  const caffeine = CAFFEINE_PER_100ML[type] * volume / 100;
+  const entries = load();
+  entries.push({ id: Date.now()+Math.random(), type, volume, caffeine, time: new Date(time).toISOString() });
+  save(entries);
+  render();
+});
+
+document.getElementById('drinkType').addEventListener('change', preview);
+document.getElementById('volume').addEventListener('input', preview);
+document.getElementById('clearBtn').addEventListener('click', () => {
+  if (!confirm('本日の記録をすべて削除しますか？')) return;
+  const remain = load().filter(e => !isToday(e.time));
+  save(remain); render();
+});
+
+initTime();
+preview();
+render();
+setInterval(renderChart, 60000);
+</script>
+</body>
+</html>
